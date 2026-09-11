@@ -1,10 +1,8 @@
 import { useState } from 'react'
 import { monthGrid, WEEKDAYS, monthLabel, isPast } from '../lib/inventory.js'
-import { useInventory } from '../store/store.jsx'
 import Collapse from './Collapse.jsx'
 
 export default function MonthCalendar({ month, events, included, onToggle, today }) {
-  const { setupById } = useInventory()
   const [open, setOpen] = useState(false)
   const cells = monthGrid(month)
 
@@ -48,7 +46,6 @@ export default function MonthCalendar({ month, events, included, onToggle, today
               {dayEvents.map((e) => {
                 const done = isPast(e, today)
                 const off = done || !included.has(e.id)
-                const setup = setupById[e.setupId]
 
                 return (
                   <button
@@ -64,7 +61,7 @@ export default function MonthCalendar({ month, events, included, onToggle, today
                         ? e.clientName + ' — ya realizado'
                         : e.clientName +
                           ' · ' +
-                          (setup?.name ?? '') +
+                          (e.eventType ?? '') +
                           ' · ' +
                           e.guestCount +
                           ' personas')

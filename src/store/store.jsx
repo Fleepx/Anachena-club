@@ -2,9 +2,8 @@ import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useS
 import { CATALOG_VERSION, items as seedItems } from '../data/items.js'
 import { breakageReports as seedReports } from '../data/breakage.js'
 import { events as seedEvents } from '../data/events.js'
-import { setups, menus, cocktails } from '../data/setups.js'
-
-const seedSetups = [...setups, ...menus, ...cocktails]
+import { dishes as seedSetups } from '../data/setups.js'
+import { migrateSlices } from '../lib/migrate.js'
 import { realToday } from '../lib/inventory.js'
 import { WAREHOUSE_BY_CATEGORY } from '../data/warehouses.js'
 import {
@@ -43,7 +42,14 @@ function reducer(state, action) {
 
   switch (action.type) {
     case 'hydrate':
-      return { ...state, ...action.payload }
+      return {
+        ...state,
+        ...migrateSlices(action.payload, {
+          setups: state.setups,
+          items: state.items,
+          purchases: state.purchases
+        })
+      }
 
     case 'closeEvent': {
       const { eventId, lines, note, closedBy } = action.payload
@@ -99,8 +105,8 @@ function reducer(state, action) {
           item.id === itemId
             ? {
                 ...item,
-                stockOnHand: item.stockOnHand + qty,
-                unitCost: unitCost > 0 ? unitCost : item.unitCost
+                stockOnHand: Math.round((item.stockOnHand + qty) * 1000) / 1000,
+                ...(unitCost > 0 ? { unitCost, priceConfirmed: true } : {})
               }
             : item
         ),
@@ -143,7 +149,8 @@ function reducer(state, action) {
         stockOnHand: qty > 0 ? qty : 0,
         stockOut: 0,
         stockBroken: 0,
-        unitCost: unitCost > 0 ? unitCost : 0,
+        unitCost: unitCost > 0 ? unitCost : null,
+        ...(unitCost > 0 ? { priceConfirmed: true } : {}),
         warehouse: warehouse || WAREHOUSE_BY_CATEGORY[category],
         detail: detail || '',
         ...(type === 'consumable' ? { minStock: minStock > 0 ? minStock : 0 } : {})
@@ -174,30 +181,17 @@ function reducer(state, action) {
       const clean = String(e.clientName || '').trim()
       if (!clean || !e.date) return state
 
-      let setups = state.setups
-      let setupId = e.setupId
-
-      const nombreNuevo = String(e.newTypeName || '').trim()
-      if (nombreNuevo) {
-        const base = state.setups.find((s) => s.id === e.basedOn) ?? state.setups[0]
-        setupId = 'setup-' + Date.now()
-        setups = [
-          ...setups,
-          { id: setupId, name: nombreNuevo, kind: 'setup', lines: base.lines, custom: true }
-        ]
-      }
+      const existentes = new Set(state.setups.map((s) => s.id))
 
       return {
         ...state,
-        setups,
         events: [
           ...state.events,
           {
             id: 'ev-' + Date.now(),
             clientName: clean,
-            setupId,
-            menuId: e.menuId || null,
-            cocktailId: e.cocktailId || null,
+            eventType: String(e.eventType || '').trim() || 'Evento',
+            dishIds: (e.dishIds ?? []).filter((id) => existentes.has(id)),
             date: e.date,
             startTime: e.startTime || '20:00',
             guestCount: Math.max(1, Math.floor(Number(e.guestCount) || 0)),
@@ -247,6 +241,7 @@ function reducer(state, action) {
           type,
           stockOut: 0,
           stockBroken: 0,
+          unitCost: null,
           ...datos
         }
       })
@@ -322,9 +317,10 @@ function reducer(state, action) {
         setups: [
           ...state.setups,
           {
-            id: 'setup-' + Date.now(),
+            id: action.payload.id ?? 'dish-' + Date.now(),
             name,
-            kind: action.payload.kind ?? base?.kind ?? 'setup',
+            kind: 'dish',
+            course: action.payload.course ?? base?.course ?? 'fondo',
             lines: base ? base.lines : [],
             custom: true
           }
@@ -334,9 +330,7 @@ function reducer(state, action) {
 
     case 'deleteSetup': {
       const id = action.payload
-      const enUso = state.events.some(
-        (e) => e.setupId === id || e.menuId === id || e.cocktailId === id
-      )
+      const enUso = state.events.some((e) => (e.dishIds ?? []).includes(id))
       if (enUso) return state
       return { ...state, setups: state.setups.filter((s) => s.id !== id) }
     }
@@ -398,9 +392,12 @@ function load() {
     return {
       ...base,
       ...saved,
-      items: mergePorId(base.items, saved.items),
-      setups: mergePorId(base.setups, saved.setups),
-      events: mergePorId(base.events, saved.events)
+      ...migrateSlices({
+        items: mergePorId(base.items, saved.items),
+        purchases: saved.purchases ?? [],
+        setups: mergePorId(base.setups, saved.setups),
+        events: mergePorId(base.events, saved.events)
+      })
     }
   } catch {
     return base
@@ -587,8 +584,15 @@ export function InventoryProvider({ children }) {
     }
   }, [state, config])
 
+  const deviceRole = config?.role === 'staff' ? 'staff' : 'admin'
+
+  useEffect(() => {
+    if (deviceRole === 'staff' && state.role !== 'staff') dispatch({ type: 'setRole', payload: 'staff' })
+  }, [deviceRole, state.role])
+
   const value = useMemo(() => {
     const itemById = Object.fromEntries(state.items.map((i) => [i.id, i]))
+    const esAdmin = deviceRole === 'admin' && (state.role ?? 'admin') === 'admin'
     const setupById = Object.fromEntries(state.setups.map((s) => [s.id, s]))
     const reportByEvent = Object.fromEntries(state.reports.map((r) => [r.eventId, r]))
     return {
@@ -611,13 +615,17 @@ export function InventoryProvider({ children }) {
         setSyncError(null)
       },
       today: state.simulatedDate ?? realToday(),
-      role: state.role ?? 'admin',
-      canEdit: (state.role ?? 'admin') === 'admin',
+      deviceRole,
+      role: esAdmin ? 'admin' : 'staff',
+      isAdmin: esAdmin,
+      canEdit: esAdmin,
+      canSeeMoney: esAdmin,
       simulatedDate: state.simulatedDate,
       items: state.items,
       itemById,
       events: state.events,
       setups: state.setups,
+      dishes: state.setups.filter((s) => s.kind === 'dish'),
       setupById,
       reports: state.reports,
       reportByEvent,
@@ -639,10 +647,10 @@ export function InventoryProvider({ children }) {
       createSetup: (payload) => dispatch({ type: 'createSetup', payload }),
       deleteSetup: (id) => dispatch({ type: 'deleteSetup', payload: id }),
       setDate: (iso) => dispatch({ type: 'setDate', payload: iso }),
-      setRole: (r) => dispatch({ type: 'setRole', payload: r }),
+      setRole: (r) => deviceRole === 'admin' && dispatch({ type: 'setRole', payload: r }),
       reset: () => dispatch({ type: 'reset' })
     }
-  }, [state, config, syncError, syncing])
+  }, [state, config, syncError, syncing, deviceRole])
 
   return <InventoryContext.Provider value={value}>{children}</InventoryContext.Provider>
 }

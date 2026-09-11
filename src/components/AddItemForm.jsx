@@ -2,10 +2,19 @@ import { useState } from 'react'
 import { CATEGORIES } from '../data/items.js'
 import { warehouses, WAREHOUSE_BY_CATEGORY } from '../data/warehouses.js'
 import { useInventory } from '../store/store.jsx'
-import { clp } from '../lib/inventory.js'
+import { clp, hasPrice, priceOf } from '../lib/inventory.js'
+import Select from './Select.jsx'
+import Segmented from './Segmented.jsx'
+import NumberField, { toNumber } from './NumberField.jsx'
+import { fmtQty } from './RestockRow.jsx'
+
+const MODOS = [
+  { value: 'restock', label: 'Sumar a uno existente' },
+  { value: 'new', label: 'Item nuevo' }
+]
 
 export default function AddItemForm({ type, onDone }) {
-  const { items, addStock, createItem } = useInventory()
+  const { items, addStock, createItem, canSeeMoney } = useInventory()
   const [mode, setMode] = useState('restock')
 
   const pool = items.filter((i) => i.type === type)
@@ -24,7 +33,7 @@ export default function AddItemForm({ type, onDone }) {
   const [detail, setDetail] = useState('')
   const [warehouse, setWarehouse] = useState('')
 
-  const n = (v) => Math.max(0, Number(v) || 0)
+  const n = (v) => Math.max(0, toNumber(v))
   const selected = pool.find((i) => i.id === itemId)
 
   const validRestock = selected && n(qty) > 0
@@ -51,7 +60,7 @@ export default function AddItemForm({ type, onDone }) {
     onDone?.()
   }
 
-  const totalCost = n(qty) * (n(unitCost) || selected?.unitCost || 0)
+  const totalCost = n(qty) * (n(unitCost) || priceOf(selected))
 
   return (
     <div className="form-panel">
@@ -62,141 +71,131 @@ export default function AddItemForm({ type, onDone }) {
         </div>
       </div>
 
-      <div className="mode-switch">
-        <button
-          className={mode === 'restock' ? 'mode mode-active' : 'mode'}
-          onClick={() => setMode('restock')}
-        >
-          Sumar a uno existente
-        </button>
-        <button
-          className={mode === 'new' ? 'mode mode-active' : 'mode'}
-          onClick={() => setMode('new')}
-        >
-          Item nuevo
-        </button>
+      <div className="form-mode">
+        <Segmented options={MODOS} value={mode} onChange={setMode} label="Qué querés hacer" />
       </div>
 
       <div className="form-grid">
         {mode === 'restock' ? (
           <>
-            <label className="wide">
-              <span>Item</span>
-              <select value={itemId} onChange={(e) => setItemId(e.target.value)}>
-                {pool.map((i) => (
-                  <option key={i.id} value={i.id}>
-                    {i.name} — hay {i.stockOnHand} {i.unit}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              <span>Cantidad que entra</span>
-              <input
-                type="number"
-                min="0"
-                value={qty}
-                placeholder="0"
-                onChange={(e) => setQty(e.target.value)}
+            <div className="field wide">
+              <span className="field-label">Item</span>
+              <Select
+                label="Item"
+                value={itemId}
+                onChange={setItemId}
+                options={pool.map((i) => ({
+                  value: i.id,
+                  label: i.name,
+                  hint: 'hay ' + fmtQty(i.stockOnHand) + ' ' + i.unit
+                }))}
               />
-            </label>
-            <label>
-              <span>Precio unitario (opcional)</span>
-              <input
-                type="number"
-                min="0"
+            </div>
+            <NumberField
+              label="Cantidad"
+              value={qty}
+              onChange={setQty}
+              unit={selected?.unit}
+              decimals={isFood}
+              stepper
+              placeholder="0"
+            />
+            {canSeeMoney && (
+              <NumberField
+                label="Precio unitario"
                 value={unitCost}
-                placeholder={selected ? String(selected.unitCost) : '0'}
-                onChange={(e) => setUnitCost(e.target.value)}
+                onChange={setUnitCost}
+                prefix="$"
+                placeholder={hasPrice(selected) ? selected.unitCost.toLocaleString('es-CL') : '0'}
+                hint="Opcional"
               />
-            </label>
-            <label className="wide">
-              <span>Nota (opcional)</span>
+            )}
+            <label className="field wide">
+              <span className="field-label">Nota</span>
               <input
+                className="input"
                 type="text"
                 value={note}
-                placeholder="Proveedor, N° de factura"
+                placeholder="Proveedor, N° de factura (opcional)"
                 onChange={(e) => setNote(e.target.value)}
               />
             </label>
           </>
         ) : (
           <>
-            <label className="wide">
-              <span>Nombre</span>
+            <label className="field wide">
+              <span className="field-label">Nombre</span>
               <input
+                className="input"
                 type="text"
                 value={name}
                 placeholder={isFood ? 'Ej: Pimienta molida' : 'Ej: Copa de cóctel'}
                 onChange={(e) => setName(e.target.value)}
               />
             </label>
-            <label>
-              <span>Categoría</span>
-              <select value={category} onChange={(e) => setCategory(e.target.value)}>
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              <span>Unidad</span>
+            <div className="field">
+              <span className="field-label">Categoría</span>
+              <Select
+                label="Categoría"
+                value={category}
+                onChange={setCategory}
+                options={categories.map((c) => ({ value: c.id, label: c.label }))}
+              />
+            </div>
+            <label className="field">
+              <span className="field-label">Unidad</span>
               <input
+                className="input"
                 type="text"
                 value={unit}
                 placeholder="unidad, kg, litro"
                 onChange={(e) => setUnit(e.target.value)}
               />
             </label>
-            <label>
-              <span>Cantidad inicial</span>
-              <input
-                type="number"
-                min="0"
-                value={qty}
-                placeholder="0"
-                onChange={(e) => setQty(e.target.value)}
-              />
-            </label>
-            <label>
-              <span>Precio unitario</span>
-              <input
-                type="number"
-                min="0"
+            <NumberField
+              label="Cantidad inicial"
+              value={qty}
+              onChange={setQty}
+              unit={unit}
+              decimals={isFood}
+              stepper
+              placeholder="0"
+            />
+            {canSeeMoney && (
+              <NumberField
+                label="Precio unitario"
                 value={unitCost}
+                onChange={setUnitCost}
+                prefix="$"
                 placeholder="0"
-                onChange={(e) => setUnitCost(e.target.value)}
               />
-            </label>
-            {isFood && (
-              <label>
-                <span>Stock mínimo</span>
-                <input
-                  type="number"
-                  min="0"
-                  value={minStock}
-                  placeholder="0"
-                  onChange={(e) => setMinStock(e.target.value)}
-                />
-              </label>
             )}
-            <label>
-              <span>Bodega</span>
-              <select value={warehouse} onChange={(e) => setWarehouse(e.target.value)}>
-                <option value="">Según la categoría</option>
-                {warehouses.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.name} — {w.subtitle}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label>
-              <span>Sector</span>
+            {isFood && (
+              <NumberField
+                label="Stock mínimo"
+                value={minStock}
+                onChange={setMinStock}
+                unit={unit}
+                decimals
+                placeholder="0"
+              />
+            )}
+            <div className="field">
+              <span className="field-label">Bodega</span>
+              <Select
+                label="Bodega"
+                value={warehouse}
+                onChange={setWarehouse}
+                options={[
+                  { value: '', label: 'Según la categoría' },
+                  ...warehouses.map((w) => ({ value: w.id, label: w.name, hint: w.subtitle }))
+                ]}
+              />
+            </div>
+            <label className="field">
+              <span className="field-label">Sector</span>
               <input
+                className="input"
                 type="text"
                 value={detail}
                 placeholder={isFood ? 'Cámara de frío' : 'Estante 3'}
@@ -210,13 +209,14 @@ export default function AddItemForm({ type, onDone }) {
       <div className="form-foot">
         <div className="form-total">
           <span>{mode === 'restock' ? 'Entra al inventario' : 'Alta de item'}</span>
-          <strong>{totalCost > 0 ? clp(totalCost) : '—'}</strong>
+          {canSeeMoney && <strong>{totalCost > 0 ? clp(totalCost) : '—'}</strong>}
         </div>
         <div className="form-actions">
-          <button className="btn btn-ghost" onClick={() => onDone?.()}>
+          <button type="button" className="btn btn-ghost" onClick={() => onDone?.()}>
             Cancelar
           </button>
           <button
+            type="button"
             className="btn btn-primary"
             disabled={mode === 'restock' ? !validRestock : !validNew}
             onClick={submit}

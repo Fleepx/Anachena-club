@@ -1,16 +1,18 @@
 import { useState } from 'react'
 import { useInventory } from '../store/store.jsx'
-import { requirementsFor, clp, formatDate } from '../lib/inventory.js'
+import { clp, formatDate } from '../lib/inventory.js'
 
 export default function BreakageForm({ event, onDone }) {
-  const { itemById, setupById, closeEvent } = useInventory()
+  const { items, closeEvent, canSeeMoney, canEdit } = useInventory()
   const [counts, setCounts] = useState({})
   const [note, setNote] = useState('')
   const [closedBy, setClosedBy] = useState('')
   const [onlyTouched, setOnlyTouched] = useState(false)
   const [capped, setCapped] = useState({})
 
-  const assets = requirementsFor(event, itemById, setupById).filter((r) => r.item.type === 'asset')
+  const assets = items
+    .filter((i) => i.type === 'asset' && i.stockOnHand > 0)
+    .map((item) => ({ item, required: item.stockOnHand }))
 
   const capOf = (item, required) => Math.min(required, item.stockOnHand)
 
@@ -86,7 +88,7 @@ export default function BreakageForm({ event, onDone }) {
           <thead>
             <tr>
               <th>Item</th>
-              <th className="num">Salió</th>
+              <th className="num">En bodega</th>
               <th className="num">Rotas</th>
               <th className="num">No volvió</th>
             </tr>
@@ -102,10 +104,13 @@ export default function BreakageForm({ event, onDone }) {
                 <tr key={item.id} className={touched ? 'row-touched' : undefined}>
                   <td>
                     <span className="cell-name">{item.name}</span>
-                    <span className="cell-sub">
-                      {clp(item.unitCost)} c/u
-                      {short && ' · en bodega hay ' + item.stockOnHand}
-                    </span>
+                    {(canSeeMoney || short) && (
+                      <span className="cell-sub">
+                        {[canSeeMoney && clp(item.unitCost) + ' c/u', short && 'en bodega hay ' + item.stockOnHand]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </span>
+                    )}
                   </td>
                   <td className="num muted">{cap}</td>
                   <td className="num">
@@ -131,24 +136,26 @@ export default function BreakageForm({ event, onDone }) {
         </table>
         {visible.length === 0 && (
           <p className="empty">
-            {onlyTouched ? 'Todavía no cargaste nada.' : 'Este evento no lleva menaje.'}
+            {onlyTouched ? 'Todavía no cargaste nada.' : 'No hay menaje cargado en bodega.'}
           </p>
         )}
       </div>
 
       <div className="form-fields">
-        <label>
-          <span>Quién cierra</span>
+        <label className="field">
+          <span className="field-label">Quién cierra</span>
           <input
+            className="input"
             type="text"
             value={closedBy}
             placeholder="Nombre de quien contó"
             onChange={(e) => setClosedBy(e.target.value)}
           />
         </label>
-        <label>
-          <span>Observaciones</span>
+        <label className="field">
+          <span className="field-label">Observaciones</span>
           <input
+            className="input"
             type="text"
             value={note}
             placeholder="Qué pasó"
@@ -164,7 +171,7 @@ export default function BreakageForm({ event, onDone }) {
           ) : (
             <>
               <span>{lines.length} {lines.length === 1 ? 'línea' : 'líneas'}</span>
-              <strong className={cost ? 'cost-danger' : undefined}>{clp(cost)}</strong>
+              {canSeeMoney && <strong className={cost ? 'cost-danger' : undefined}>{clp(cost)}</strong>}
             </>
           )}
         </div>
@@ -177,7 +184,7 @@ export default function BreakageForm({ event, onDone }) {
             disabled={overflow.length > 0}
             onClick={submit}
           >
-            {lines.length === 0 ? 'Cerrar sin roturas' : 'Cerrar evento y descontar'}
+            {!canEdit ? 'Enviar conteo' : lines.length === 0 ? 'Cerrar sin roturas' : 'Cerrar evento y descontar'}
           </button>
         </div>
       </div>

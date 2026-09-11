@@ -23,7 +23,8 @@ export default function BreakageView() {
     dropDemoEvents,
     canEdit,
     confirmReport,
-    discardReport
+    discardReport,
+    canSeeMoney
   } = useInventory()
   const [closing, setClosing] = useState(null)
   const [busy, setBusy] = useState(null)
@@ -74,14 +75,18 @@ export default function BreakageView() {
             {borradores.length === 1 ? 'Conteo por revisar' : 'Conteos por revisar'}
           </span>
         </div>
-        <div className="stat stat-warn">
-          <strong className="stat-value stat-value-sm">{clp(monthLost)}</strong>
-          <span className="stat-label">Perdido en {monthLabel(monthKey(today))}</span>
-        </div>
-        <div className="stat stat-warn">
-          <strong className="stat-value stat-value-sm">{clp(totalLost)}</strong>
-          <span className="stat-label">Perdido acumulado</span>
-        </div>
+        {canSeeMoney && (
+          <>
+            <div className="stat stat-warn">
+              <strong className="stat-value stat-value-sm">{clp(monthLost)}</strong>
+              <span className="stat-label">Perdido en {monthLabel(monthKey(today))}</span>
+            </div>
+            <div className="stat stat-warn">
+              <strong className="stat-value stat-value-sm">{clp(totalLost)}</strong>
+              <span className="stat-label">Perdido acumulado</span>
+            </div>
+          </>
+        )}
       </section>
 
       {event && (
@@ -147,7 +152,9 @@ export default function BreakageView() {
                     </div>
                     <div className="report-right">
                       <span className="badge badge-draft">Sin confirmar</span>
-                      <span className="report-cost">{clp(reportCost(report, itemById))}</span>
+                      {canSeeMoney && (
+                        <span className="report-cost">{clp(reportCost(report, itemById))}</span>
+                      )}
                     </div>
                   </div>
 
@@ -160,7 +167,7 @@ export default function BreakageView() {
                           <span className="rl-qty">{l.qty}</span>
                           <span className="rl-name">{item.name}</span>
                           <span className={'rl-reason rl-' + l.reason}>{REASON[l.reason]}</span>
-                          <span className="rl-cost">{clp(l.qty * item.unitCost)}</span>
+                          {canSeeMoney && <span className="rl-cost">{clp(l.qty * item.unitCost)}</span>}
                         </li>
                       )
                     })}
@@ -213,6 +220,7 @@ export default function BreakageView() {
               docNumber={100 + closed.length - idx}
               busy={busy}
               canEdit={canEdit}
+              money={canSeeMoney}
               onEmitir={emitirActa}
             />
           ))}
@@ -221,8 +229,8 @@ export default function BreakageView() {
 
       {error && <p className="error-line">{error}</p>}
 
+      {canEdit && (
       <p className="reset-line">
-        Los datos viven en este navegador.{' '}
         <button className="link-btn" onClick={reset}>
           Volver a los datos de ejemplo
         </button>
@@ -235,11 +243,12 @@ export default function BreakageView() {
           </>
         )}
       </p>
+      )}
     </>
   )
 }
 
-function ReportCard({ event, report, itemById, docNumber, busy, canEdit, onEmitir }) {
+function ReportCard({ event, report, itemById, docNumber, busy, canEdit, money, onEmitir }) {
   const [open, setOpen] = useState(false)
   const cost = reportCost(report, itemById)
   const chargeable = cost >= CHARGE_THRESHOLD
@@ -259,8 +268,8 @@ function ReportCard({ event, report, itemById, docNumber, busy, canEdit, onEmiti
           </span>
         </div>
         <div className="report-right">
-          {chargeable && <span className="badge badge-danger">Sobre el umbral</span>}
-          <span className="report-cost">{clp(cost)}</span>
+          {money && chargeable && <span className="badge badge-danger">Sobre el umbral</span>}
+          {money && <span className="report-cost">{clp(cost)}</span>}
           <span className={open ? 'chev chev-open' : 'chev'}>&#8250;</span>
         </div>
       </button>
@@ -275,7 +284,7 @@ function ReportCard({ event, report, itemById, docNumber, busy, canEdit, onEmiti
                   <span className="rl-qty">{l.qty}</span>
                   <span className="rl-name">{item.name}</span>
                   <span className={'rl-reason rl-' + l.reason}>{REASON[l.reason]}</span>
-                  <span className="rl-cost">{clp(l.qty * item.unitCost)}</span>
+                  {money && <span className="rl-cost">{clp(l.qty * item.unitCost)}</span>}
                 </li>
               )
             })}
@@ -285,8 +294,10 @@ function ReportCard({ event, report, itemById, docNumber, busy, canEdit, onEmiti
           <div className="report-foot">
             <span className="report-hint">
               {clean
-                ? 'No hay nada que cobrar.'
-                : chargeable
+                ? 'Volvió todo.'
+                : !money
+                  ? 'Descontado del inventario.'
+                  : chargeable
                   ? 'Supera ' + clp(CHARGE_THRESHOLD) + '. Cobrar o no lo decide el cliente.'
                   : 'Bajo el umbral de ' + clp(CHARGE_THRESHOLD) + '.'}
             </span>

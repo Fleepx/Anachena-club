@@ -1,23 +1,85 @@
 import { useState } from 'react'
 import { useInventory } from '../store/store.jsx'
 import { HALL_CAPACITY } from '../data/config.js'
-import { formatDate, isPast, clp } from '../lib/inventory.js'
+import { COURSES, EVENT_TYPES } from '../data/setups.js'
+import { formatDate, clp } from '../lib/inventory.js'
+import Select from './Select.jsx'
+import DatePicker from './DatePicker.jsx'
+import Segmented from './Segmented.jsx'
+import NumberField, { toNumber } from './NumberField.jsx'
 
 const OTRO = '__otro'
 
-export default function EventForm({ onDone }) {
-  const { events, setups: templates, createEvent, today } = useInventory()
+const HORAS = Array.from({ length: 96 }, (_, i) => {
+  const h = String(Math.floor(i / 4)).padStart(2, '0')
+  const m = String((i % 4) * 15).padStart(2, '0')
+  return { value: h + ':' + m, label: h + ':' + m + ' hrs' }
+})
 
-  const setups = templates.filter((t) => t.kind === 'setup')
-  const menus = templates.filter((t) => t.kind === 'menu')
-  const cocktails = templates.filter((t) => t.kind === 'cocktail')
+const ESTADOS = [
+  { value: 'confirmed', label: 'Confirmado' },
+  { value: 'tentative', label: 'Por confirmar' }
+]
+
+const MODOS_PRECIO = [
+  { value: 'perGuest', label: 'Por persona' },
+  { value: 'total', label: 'Total del evento' }
+]
+
+function Field({ label, wide, children, warn }) {
+  return (
+    <div className={wide ? 'field wide' : 'field'}>
+      <span className="field-label">{label}</span>
+      {children}
+      {warn}
+    </div>
+  )
+}
+
+export function DishPicker({ dishes, value, onChange }) {
+  const toggle = (id) =>
+    onChange((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
+
+  return (
+    <div className="dish-picker">
+      {COURSES.map((c) => {
+        const opciones = dishes.filter((d) => d.course === c.id)
+        if (opciones.length === 0) return null
+        return (
+          <div className="dish-course" key={c.id}>
+            <span className="dish-course-label">{c.label}</span>
+            <div className="chips" role="group" aria-label={c.label}>
+              {opciones.map((d) => {
+                const on = value.includes(d.id)
+                return (
+                  <button
+                    key={d.id}
+                    type="button"
+                    className={on ? 'chip chip-active' : 'chip'}
+                    aria-pressed={on}
+                    onClick={() => toggle(d.id)}
+                  >
+                    {d.name}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+export default function EventForm({ onDone }) {
+  const { events, dishes, createEvent, today, canSeeMoney } = useInventory()
+
+  const tipos = [...new Set([...EVENT_TYPES, ...events.map((e) => e.eventType).filter(Boolean)])]
 
   const [clientName, setClientName] = useState('')
-  const [typeId, setTypeId] = useState(setups[0].id)
-  const [newTypeName, setNewTypeName] = useState('')
-  const [basedOn, setBasedOn] = useState(setups[0].id)
-  const [menuId, setMenuId] = useState(menus[0]?.id ?? '')
-  const [cocktailId, setCocktailId] = useState('')
+  const [tipo, setTipo] = useState(tipos[0])
+  const [tipoNuevo, setTipoNuevo] = useState('')
+  const [dishIds, setDishIds] = useState([])
   const [date, setDate] = useState(today)
   const [startTime, setStartTime] = useState('20:00')
   const [guestCount, setGuestCount] = useState('')
@@ -30,33 +92,27 @@ export default function EventForm({ onDone }) {
   const [notes, setNotes] = useState('')
   const [status, setStatus] = useState('confirmed')
 
-  const guests = Math.floor(Number(guestCount) || 0)
+  const guests = Math.floor(toNumber(guestCount))
 
-  const priceValue = Math.max(0, Math.round(Number(price) || 0))
+  const priceValue = Math.round(toNumber(price))
   const perGuest =
     priceMode === 'total' && guests > 0 ? Math.round(priceValue / guests) : priceValue
   const totalEvento = perGuest * guests
 
-  const escribiendoTipo = typeId === OTRO
-  const typed = escribiendoTipo ? newTypeName.trim() : setups.find((s) => s.id === typeId)?.name ?? ''
-  const match = setups.find((s) => s.name.toLowerCase() === typed.toLowerCase())
-  const isNewType = typed.length > 0 && !match
+  const eventType = tipo === OTRO ? tipoNuevo.trim() : tipo
 
   const sameDay = events.filter((e) => e.date === date)
   const overCapacity = guests > HALL_CAPACITY
   const inThePast = date && date < today
 
-  const valid = clientName.trim().length > 0 && date && guests > 0 && typed.length > 0
+  const valid = clientName.trim().length > 0 && date && guests > 0 && eventType.length > 0
 
   const submit = () => {
     if (!valid) return
     createEvent({
       clientName,
-      setupId: match ? match.id : basedOn,
-      newTypeName: isNewType ? typed : null,
-      basedOn,
-      menuId,
-      cocktailId,
+      eventType,
+      dishIds,
       date,
       startTime,
       guestCount: guests,
@@ -64,12 +120,14 @@ export default function EventForm({ onDone }) {
       contactPhone,
       contactEmail,
       pricePerGuest: perGuest,
-      eventCosts,
+      eventCosts: Math.round(toNumber(eventCosts)),
       notes,
       status
     })
     onDone?.()
   }
+
+  const elegidos = dishes.filter((d) => dishIds.includes(d.id))
 
   return (
     <div className="form-panel">
@@ -81,9 +139,10 @@ export default function EventForm({ onDone }) {
       </div>
 
       <div className="form-grid">
-        <label>
-          <span>Cliente</span>
+        <label className="field">
+          <span className="field-label">Cliente</span>
           <input
+            className="input"
             type="text"
             value={clientName}
             placeholder="Ej: Familia Soto"
@@ -91,9 +150,10 @@ export default function EventForm({ onDone }) {
           />
         </label>
 
-        <label>
-          <span>Contacto</span>
+        <label className="field">
+          <span className="field-label">Contacto</span>
           <input
+            className="input"
             type="text"
             value={contactName}
             placeholder="Nombre"
@@ -101,9 +161,10 @@ export default function EventForm({ onDone }) {
           />
         </label>
 
-        <label>
-          <span>Teléfono</span>
+        <label className="field">
+          <span className="field-label">Teléfono</span>
           <input
+            className="input"
             type="tel"
             value={contactPhone}
             placeholder="+56 9 ..."
@@ -111,114 +172,72 @@ export default function EventForm({ onDone }) {
           />
         </label>
 
-        <label>
-          <span>Tipo de evento</span>
-          <select value={typeId} onChange={(e) => setTypeId(e.target.value)}>
-            {setups.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-            <option value={OTRO}>Otro (escribir)</option>
-          </select>
-        </label>
+        <Field label="Tipo de evento">
+          <Select
+            value={tipo}
+            onChange={setTipo}
+            options={[...tipos.map((t) => ({ value: t, label: t })), { value: OTRO, label: 'Otro (escribir)' }]}
+            label="Tipo de evento"
+          />
+        </Field>
 
-        {escribiendoTipo && (
-          <label>
-            <span>Nombre del tipo</span>
+        {tipo === OTRO && (
+          <label className="field">
+            <span className="field-label">Nombre del tipo</span>
             <input
+              className="input"
               type="text"
-              value={newTypeName}
+              value={tipoNuevo}
               placeholder="Bautizo, aniversario..."
-              onChange={(e) => setNewTypeName(e.target.value)}
+              onChange={(e) => setTipoNuevo(e.target.value)}
             />
           </label>
         )}
 
-        <label>
-          <span>Fecha</span>
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-          {sameDay.length > 0 && (
-            <span className="field-warn field-warn-strong">
-              Ya hay {sameDay.length === 1 ? 'un evento' : sameDay.length + ' eventos'} ese día:{' '}
-              {sameDay.map((e) => e.clientName).join(' · ')}. El salón es uno solo.
-            </span>
-          )}
-          {inThePast && (
-            <span className="field-warn">
-              Esta fecha ya pasó: entra como evento realizado, pendiente de parte de roturas.
-            </span>
-          )}
-        </label>
+        <Field
+          label="Fecha"
+          warn={
+            <>
+              {sameDay.length > 0 && (
+                <span className="field-warn field-warn-strong">
+                  Ya hay {sameDay.length === 1 ? 'un evento' : sameDay.length + ' eventos'} ese día:{' '}
+                  {sameDay.map((e) => e.clientName).join(' · ')}. El salón es uno solo.
+                </span>
+              )}
+              {inThePast && (
+                <span className="field-warn">Esta fecha ya pasó: entra como evento realizado.</span>
+              )}
+            </>
+          }
+        >
+          <DatePicker value={date} onChange={setDate} label="Fecha del evento" />
+        </Field>
 
-        <label>
-          <span>Hora</span>
-          <input type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
-        </label>
+        <Field label="Hora">
+          <Select value={startTime} onChange={setStartTime} options={HORAS} label="Hora de inicio" />
+        </Field>
 
-        <label>
-          <span>Personas</span>
-          <input
-            type="number"
-            min="1"
+        <div className="field">
+          <NumberField
+            label="Personas"
             value={guestCount}
+            onChange={setGuestCount}
             placeholder="0"
-            onChange={(e) => setGuestCount(e.target.value)}
+            stepper
           />
           {overCapacity && (
-            <span className="field-warn">
-              Supera la capacidad del salón ({HALL_CAPACITY}).
-            </span>
+            <span className="field-warn">Supera la capacidad del salón ({HALL_CAPACITY}).</span>
           )}
-        </label>
+        </div>
 
-        <label>
-          <span>Estado</span>
-          <select value={status} onChange={(e) => setStatus(e.target.value)}>
-            <option value="confirmed">Confirmado</option>
-            <option value="tentative">Por confirmar</option>
-          </select>
-        </label>
+        <Field label="Estado">
+          <Segmented options={ESTADOS} value={status} onChange={setStatus} label="Estado" />
+        </Field>
 
-        {isNewType && (
-          <label>
-            <span>Copia el montaje de</span>
-            <select value={basedOn} onChange={(e) => setBasedOn(e.target.value)}>
-              {setups.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-
-        <label>
-          <span>Menú</span>
-          <select value={menuId} onChange={(e) => setMenuId(e.target.value)}>
-            {menus.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label>
-          <span>Cóctel</span>
-          <select value={cocktailId} onChange={(e) => setCocktailId(e.target.value)}>
-            <option value="">Sin cóctel</option>
-            {cocktails.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label>
-          <span>Correo</span>
+        <label className="field">
+          <span className="field-label">Correo</span>
           <input
+            className="input"
             type="email"
             value={contactEmail}
             placeholder="cliente@correo.cl"
@@ -226,73 +245,64 @@ export default function EventForm({ onDone }) {
           />
         </label>
 
-        <label>
-          <span>Valor</span>
-          <input
-            type="number"
-            min="0"
-            value={price}
-            placeholder="0"
-            onChange={(e) => setPrice(e.target.value)}
-          />
-        </label>
+        <Field label="Menú que eligió el cliente" wide>
+          <DishPicker dishes={dishes} value={dishIds} onChange={setDishIds} />
+        </Field>
 
-        <label>
-          <span>El valor es</span>
-          <select value={priceMode} onChange={(e) => setPriceMode(e.target.value)}>
-            <option value="perGuest">por persona</option>
-            <option value="total">total del evento</option>
-          </select>
-        </label>
+        {canSeeMoney && (
+          <>
+            <NumberField label="Valor" value={price} onChange={setPrice} prefix="$" placeholder="0" />
 
-        <label>
-          <span>Gastos del evento</span>
-          <input
-            type="number"
-            min="0"
-            value={eventCosts}
-            placeholder="Personal, música, decoración"
-            onChange={(e) => setEventCosts(e.target.value)}
-          />
-        </label>
+            <Field label="El valor es">
+              <Segmented
+                options={MODOS_PRECIO}
+                value={priceMode}
+                onChange={setPriceMode}
+                label="El valor es"
+              />
+            </Field>
 
-        <label className="wide">
-          <span>Notas</span>
+            <NumberField
+              label="Gastos del evento"
+              value={eventCosts}
+              onChange={setEventCosts}
+              prefix="$"
+              placeholder="0"
+              hint="Personal, música, decoración"
+            />
+          </>
+        )}
+
+        <label className="field wide">
+          <span className="field-label">Notas</span>
           <input
+            className="input"
             type="text"
             value={notes}
-            placeholder="Detalles del montaje, pedidos especiales"
+            placeholder="Pedidos especiales, horarios, lo que traiga el cliente"
             onChange={(e) => setNotes(e.target.value)}
           />
         </label>
       </div>
 
-      {isNewType && (
-        <div className="form-warnings">
-          <p className="warn warn-info">
-            «{typed}» es un tipo nuevo. Va a arrancar con el mismo montaje que{' '}
-            {setups.find((s) => s.id === basedOn)?.name} y después se ajusta.
-          </p>
-        </div>
-      )}
-
       <div className="form-foot">
         <div className="form-total">
           <span>
-            {typed || 'Sin tipo'}
-            {menus.find((m) => m.id === menuId) &&
-              ' · ' + menus.find((m) => m.id === menuId).name}
-            {cocktailId && ' + ' + cocktails.find((c) => c.id === cocktailId)?.name}
+            {eventType || 'Sin tipo'}
             {guests > 0 && ' · ' + guests + ' personas'}
-            {perGuest > 0 && guests > 0 && ' · ' + clp(perGuest) + ' c/u'}
+            {' · '}
+            {elegidos.length === 0
+              ? 'sin platos elegidos'
+              : elegidos.length + (elegidos.length === 1 ? ' plato' : ' platos')}
+            {canSeeMoney && perGuest > 0 && guests > 0 && ' · ' + clp(perGuest) + ' c/u'}
           </span>
-          <strong>{totalEvento > 0 ? clp(totalEvento) : '—'}</strong>
+          {canSeeMoney && <strong>{totalEvento > 0 ? clp(totalEvento) : '—'}</strong>}
         </div>
         <div className="form-actions">
-          <button className="btn btn-ghost" onClick={() => onDone?.()}>
+          <button type="button" className="btn btn-ghost" onClick={() => onDone?.()}>
             Cancelar
           </button>
-          <button className="btn btn-primary" disabled={!valid} onClick={submit}>
+          <button type="button" className="btn btn-primary" disabled={!valid} onClick={submit}>
             Agendar evento
           </button>
         </div>

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { InventoryProvider, useInventory } from './store/store.jsx'
-import { formatDate, realToday } from './lib/inventory.js'
+import { realToday } from './lib/inventory.js'
 import SyncPanel from './components/SyncPanel.jsx'
 import Dashboard from './components/Dashboard.jsx'
 import MonthlyPlan from './components/MonthlyPlan.jsx'
@@ -8,35 +8,35 @@ import InventoryView from './components/InventoryView.jsx'
 import BreakageView from './components/BreakageView.jsx'
 import SetupEditor from './components/SetupEditor.jsx'
 import FinanceView from './components/FinanceView.jsx'
+import Segmented from './components/Segmented.jsx'
+import DatePicker from './components/DatePicker.jsx'
 
 const TABS = [
   { id: 'summary', label: 'Resumen' },
-  { id: 'month', label: 'Mes' },
+  { id: 'month', label: 'Mes', admin: true },
   { id: 'food', label: 'Insumos de comida' },
   { id: 'assets', label: 'Menaje e inmueble' },
-  { id: 'setups', label: 'Plantillas' },
-  { id: 'finance', label: 'Balance' },
-  { id: 'breakage', label: 'Roturas' }
+  { id: 'setups', label: 'Platos', admin: true },
+  { id: 'finance', label: 'Balance', admin: true },
+  { id: 'breakage', label: 'Roturas', admin: true }
+]
+
+const PERFILES = [
+  { value: 'admin', label: 'Admin' },
+  { value: 'staff', label: 'Personal' }
 ]
 
 function DateControl() {
-  const { today, simulatedDate, setDate, role, setRole } = useInventory()
+  const { today, simulatedDate, setDate, role, setRole, deviceRole } = useInventory()
+
+  if (deviceRole !== 'admin') return <span className="profile-chip">Personal</span>
 
   return (
     <div className="date-control">
-      <label>
-        <span>Perfil</span>
-        <select value={role} onChange={(e) => setRole(e.target.value)}>
-          <option value="admin">Admin</option>
-          <option value="staff">Personal</option>
-        </select>
-      </label>
-      <label>
-        <span>Día del sistema</span>
-        <input type="date" value={today} onChange={(e) => setDate(e.target.value)} />
-      </label>
+      <Segmented options={PERFILES} value={role} onChange={setRole} label="Perfil" size="sm" />
+      <DatePicker value={today} onChange={setDate} label="Día del sistema" size="sm" />
       {simulatedDate && simulatedDate !== realToday() && (
-        <button className="link-btn" onClick={() => setDate(null)}>
+        <button type="button" className="link-btn" onClick={() => setDate(null)}>
           Volver a hoy
         </button>
       )}
@@ -61,9 +61,9 @@ function Bienvenida() {
 
 function Shell() {
   const [tab, setTab] = useState('summary')
-  const { canEdit, syncOn, syncError, syncing, refresh, pendiente } = useInventory()
+  const { isAdmin, syncOn, syncError, syncing, refresh, pendiente } = useInventory()
 
-  const visibles = TABS.filter((t) => t.id !== 'finance' || canEdit)
+  const visibles = TABS.filter((t) => !t.admin || isAdmin)
   const activa = visibles.some((t) => t.id === tab) ? tab : 'summary'
 
   if (!syncOn) return <Bienvenida />
@@ -83,6 +83,7 @@ function Shell() {
             </div>
             <DateControl />
             <button
+              type="button"
               className={pendiente ? 'sync-chip sync-chip-off' : 'sync-chip'}
               disabled={syncing}
               onClick={() => refresh()}
@@ -94,7 +95,9 @@ function Shell() {
             {visibles.map((t) => (
               <button
                 key={t.id}
+                type="button"
                 className={activa === t.id ? 'tab tab-active' : 'tab'}
+                aria-current={activa === t.id ? 'page' : undefined}
                 onClick={() => setTab(t.id)}
               >
                 {t.label}

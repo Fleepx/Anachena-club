@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useInventory } from '../store/store.jsx'
 import { generarPlanilla, leerPlanilla } from '../lib/planilla.js'
-import { clp } from '../lib/inventory.js'
+import { clp, hasPrice } from '../lib/inventory.js'
 
 export default function ImportPanel({ type, onDone }) {
   const { items, importItems } = useInventory()
@@ -152,7 +152,8 @@ export default function ImportPanel({ type, onDone }) {
                 <tbody>
                   {lectura.actualizados.slice(0, 8).map((a) => {
                     const cambiaStock = a.antes.stockOnHand !== a.datos.stockOnHand
-                    const cambiaPrecio = a.antes.unitCost !== a.datos.unitCost
+                    const cambiaPrecio =
+                      a.datos.unitCost != null && a.antes.unitCost !== a.datos.unitCost
                     return (
                       <tr key={a.id}>
                         <td>
@@ -172,7 +173,9 @@ export default function ImportPanel({ type, onDone }) {
                         <td className="num">
                           {cambiaPrecio ? (
                             <>
-                              <span className="muted">{clp(a.antes.unitCost)}</span>
+                              <span className="muted">
+                                {hasPrice(a.antes) ? clp(a.antes.unitCost) : 'sin precio'}
+                              </span>
                               <span className="arrow"> → </span>
                               <span className="qty qty-gross">{clp(a.datos.unitCost)}</span>
                             </>

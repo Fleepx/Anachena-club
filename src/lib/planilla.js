@@ -198,8 +198,13 @@ export function leerPlanilla(texto, type, itemsActuales) {
       warehouse: bodega,
       detail: c[3]?.trim() ?? '',
       unit: c[4]?.trim() || (esComida ? 'kg' : 'unidad'),
-      stockOnHand: Math.max(0, esComida ? aNumero(c[5]) : Math.round(aNumero(c[5]))),
-      unitCost: Math.max(0, Math.round(aNumero(c[6])))
+      stockOnHand: Math.max(0, esComida ? aNumero(c[5]) : Math.round(aNumero(c[5])))
+    }
+
+    const precio = Math.max(0, Math.round(aNumero(c[6])))
+    if (precio > 0) {
+      datos.unitCost = precio
+      datos.priceConfirmed = true
     }
 
     if (esComida) {

@@ -1,18 +1,24 @@
-import { requirementsFor, monthKey, isPast } from './inventory.js'
+import { requirementsFor, monthKey, isPast, hasPrice, priceOf } from './inventory.js'
 
 export function eventMoney(event, itemById, setupById, report) {
   const income = (event.pricePerGuest ?? 0) * event.guestCount
 
   let supplies = 0
+  let sinPrecio = 0
   for (const { item, required } of requirementsFor(event, itemById, setupById)) {
-    if (item.type === 'consumable') supplies += required * item.unitCost
+    if (item.type !== 'consumable') continue
+    if (hasPrice(item)) supplies += required * priceOf(item)
+    else sinPrecio += 1
   }
 
   const extra = event.eventCosts ?? 0
 
-  const breakage = report
-    ? report.lines.reduce((s, l) => s + (itemById[l.itemId]?.unitCost ?? 0) * l.qty, 0)
-    : 0
+  let breakage = 0
+  for (const l of report?.lines ?? []) {
+    const item = itemById[l.itemId]
+    if (hasPrice(item)) breakage += priceOf(item) * l.qty
+    else sinPrecio += 1
+  }
 
   const expenses = supplies + extra + breakage
   const margin = income - expenses
@@ -24,6 +30,7 @@ export function eventMoney(event, itemById, setupById, report) {
     breakage,
     expenses,
     margin,
+    sinPrecio,
     marginPct: income > 0 ? (margin / income) * 100 : 0
   }
 }
@@ -45,7 +52,8 @@ export function monthlyCashflow(events, itemById, setupById, reportByEvent, toda
         margin: 0,
         supplies: 0,
         extra: 0,
-        breakage: 0
+        breakage: 0,
+        sinPrecio: 0
       })
     }
 
@@ -67,6 +75,7 @@ export function monthlyCashflow(events, itemById, setupById, reportByEvent, toda
       m.supplies += plata.supplies
       m.extra += plata.extra
       m.breakage += plata.breakage
+      m.sinPrecio += plata.sinPrecio
     }
   }
 
@@ -90,6 +99,7 @@ export function sumMonths(months) {
       supplies: acc.supplies + m.supplies,
       extra: acc.extra + m.extra,
       breakage: acc.breakage + m.breakage,
+      sinPrecio: acc.sinPrecio + m.sinPrecio,
       eventos: acc.eventos + m.realizados + m.confirmados + m.tentativos
     }),
     {
@@ -100,6 +110,7 @@ export function sumMonths(months) {
       supplies: 0,
       extra: 0,
       breakage: 0,
+      sinPrecio: 0,
       eventos: 0
     }
   )

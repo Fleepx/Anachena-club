@@ -5,6 +5,7 @@ import path from 'path'
 const SRC = path.resolve('../Logos')
 const PUB = path.resolve('public')
 const BRAND = path.join(PUB, 'brand')
+const PDF_BRAND = path.resolve('src/assets/brand')
 
 const FULL = path.join(SRC, 'Negro-Transparente.png')
 const MARK = path.join(SRC, 'Logo-Negro-Transparente.png')
@@ -12,6 +13,7 @@ const MARK_W = path.join(SRC, 'Blanco-Transparente.png')
 const WORD = path.join(SRC, 'WhatsApp Image 2026-08-19 at 12.18.08.jpeg')
 
 fs.mkdirSync(BRAND, { recursive: true })
+fs.mkdirSync(PDF_BRAND, { recursive: true })
 
 const info = async (f) => {
   const m = await sharp(f).metadata()
@@ -62,7 +64,7 @@ await sharp(FULL)
   .resize({ width: 400 })
   .flatten({ background: '#ffffff' })
   .png({ compressionLevel: 9 })
-  .toFile(path.join(BRAND, 'logo-pdf.png'))
+  .toFile(path.join(PDF_BRAND, 'logo-pdf.png'))
 
 const icon = async (source, size, background) => {
   const pad = Math.round(size * 0.04)

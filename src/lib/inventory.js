@@ -1,5 +1,9 @@
 const round = (n) => Math.ceil(n - 0.000001)
 
+export const hasPrice = (item) => Number(item?.unitCost) > 0
+
+export const priceOf = (item) => (hasPrice(item) ? Number(item.unitCost) : 0)
+
 export function totalYield(item) {
   const limpieza = item.yieldRate ?? 1
   const coccion = item.recipeBasis === 'raw' ? 1 : item.cookingYield ?? 1
@@ -9,8 +13,8 @@ export function totalYield(item) {
 export function requirementsFor(event, itemById, setupById) {
   const acumulado = new Map()
 
-  for (const id of [event.setupId, event.menuId, event.cocktailId]) {
-    const plantilla = id ? setupById[id] : null
+  for (const id of event.dishIds ?? []) {
+    const plantilla = setupById[id]
     if (!plantilla) continue
 
     for (const line of plantilla.lines) {
@@ -30,43 +34,14 @@ export function requirementsFor(event, itemById, setupById) {
   })
 }
 
-export function shortagesByEvent(eventList, itemById, setupById) {
-  const sorted = [...eventList].sort((a, b) => a.date.localeCompare(b.date))
-  const remaining = {}
-
-  return sorted.map((event) => {
-    const lines = []
-
-    for (const { item, required } of requirementsFor(event, itemById, setupById)) {
-      const isConsumable = item.type === 'consumable'
-      const available = isConsumable
-        ? remaining[item.id] ?? item.stockOnHand
-        : item.stockOnHand
-
-      const balance = available - required
-      if (isConsumable) {
-        remaining[item.id] = Math.max(balance, 0)
-      }
-
-      if (balance < 0) {
-        lines.push({
-          item,
-          required,
-          available: Math.max(available, 0),
-          missing: balance,
-          cost: Math.abs(balance) * item.unitCost
-        })
-      }
-    }
-
-    lines.sort((a, b) => a.missing - b.missing)
-
-    return {
-      event,
-      lines,
-      purchaseCost: lines.reduce((sum, l) => sum + l.cost, 0)
-    }
-  })
+export function missingFor(event, itemById, setupById) {
+  const falta = {}
+  if (!event) return falta
+  for (const { item, required } of requirementsFor(event, itemById, setupById)) {
+    const diff = Math.round((required - item.stockOnHand) * 1000) / 1000
+    if (diff > 0) falta[item.id] = diff
+  }
+  return falta
 }
 
 export function belowMinimum(items) {

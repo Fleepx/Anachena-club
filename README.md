@@ -53,39 +53,48 @@ vuelven. Pero sí necesitan la carne de las cuatro.
 
 ## Las pestañas
 
-**Resumen** — los eventos que vienen, cuánta gente, y para cada uno qué falta comprar con
-el costo estimado. Desde acá se genera la cotización y se prepara el correo al cliente.
+**Resumen** — los eventos que vienen, agrupados por mes: fecha, para quién, cuántas
+personas, el menú y el cóctel si se pidió, contacto y notas. Es lo que se mira para preparar
+cada evento. El perfil Admin ve además la cotización al pie de cada uno.
 
-**Mes** — la orden de compra consolidada. Elegís el mes y te dice todo lo que hay que
+**Mes** — solo Admin. La orden de compra consolidada. Elegís el mes y te dice todo lo que hay que
 comprar junto, no evento por evento. Se puede tocar un evento del calendario para sacarlo
 del cálculo o sumar uno del mes siguiente.
 
-**Insumos de comida** y **Menaje e inmueble** — el inventario. Se edita el stock, el mínimo
-y la ubicación. Desde el botón *Planilla* se descarga o se carga un archivo para contar en
-Excel.
+**Insumos de comida** — cada línea muestra, en este orden: el item, **cuánto hay**, **cuánto
+falta para el próximo evento** y **cuánto falta para el resto del mes**; después el mínimo.
+Es el indicador de lo que hay que comprar. Las tarjetas de arriba
+filtran solo lo que falta. Los insumos van separados en Comida, Bebestibles y Desechables.
 
-**Plantillas** — qué lleva cada tipo de evento. Están separadas en tres:
+**Menaje e inmueble** — lo que hay, lo que se rompió y dónde está. No se calculan faltantes:
+la loza, las sillas y las mesas las define quien monta según los invitados.
 
-- **Montaje** — el menaje. Va con el tipo de evento (boda, graduación)
-- **Menú** — lo que se cocina. Lo elige el cliente en cada evento
-- **Cóctel** — los bocados, si hay
+El Admin además carga compras con el botón **Agregar** de cada línea y, desde *Planilla*,
+descarga o sube un archivo para contar en Excel.
+
+**Platos** — solo Admin. El pool de opciones que el club le ofrece al cliente, ordenado por
+tiempo: cóctel, entrada, fondo y postre. Cada plato lleva los ingredientes de su preparación
+por persona; bebidas y desechables se estiman aparte.
+Al agendar un evento se eligen los platos que pidió el cliente, y de ahí sale lo que hay que
+comprar. Acá también se ajustan las mermas de cada insumo —cuánto se pierde al limpiarlo y
+al cocinarlo—, que definen cuánto hay que comprar para que llegue al plato lo de la receta.
 
 **Balance** — ingresos, egresos y margen por mes y por evento. Solo lo ve el perfil Admin.
 
-**Roturas** — el parte de cada evento que ya pasó.
+**Roturas** — el parte de cada evento que ya pasó. Solo lo ve el perfil Admin.
 
 ---
 
 ## El ciclo de un evento
 
-1. **Agendar** con *Nuevo evento*: cliente, fecha, cuánta gente, y qué montaje, menú y
-   cóctel lleva. Avisa si hay otro evento el mismo día o si la gente no entra.
-2. **Cotizar** desde el Resumen. Genera el PDF y prepara el correo al cliente.
+1. **Agendar** con *Nuevo evento*: cliente, tipo, fecha, cuánta gente y los platos que
+   eligió de cada tiempo. Avisa si hay otro evento el mismo día o si la gente no entra.
+2. **Cotizar** desde el Resumen. Genera el PDF y prepara el correo al cliente. Cada evento
+   guarda su número de cotización: si se vuelve a descargar, sale con el mismo.
 3. **Comprar** lo que falta, con la lista de la pestaña Mes.
 4. **Cerrar** el evento en Roturas, al día siguiente: se cuenta el menaje que volvió y se
-   carga lo roto o lo que no apareció. Eso descuenta del inventario.
-5. **Cobrar la rotura**, si corresponde. Sobre cierto monto la app marca el parte y ofrece
-   generar el acta para el cliente. **Cobrar o no siempre lo decide el club.**
+   carga lo roto o lo que no apareció. **Eso descuenta del inventario**, que es lo que
+   mantiene el stock real después de cada evento. El acta en PDF queda como constancia.
 
 > Un evento donde no se rompió nada **también se cierra**: el botón dice *"Cerrar sin
 > roturas"*. Es importante hacerlo igual, porque mientras un evento siga abierto el stock
@@ -95,18 +104,22 @@ Excel.
 
 ## Perfiles
 
-El selector de arriba cambia entre **Admin** y **Personal**.
+Cada equipo se configura una vez, al conectarlo, como **Administración** o **Personal**.
 
-- **Admin** ve todo y edita todo, incluido el Balance.
-- **Personal** consulta el inventario y carga el conteo de un evento, pero lo que carga
-  queda como **borrador** hasta que un Admin lo confirma. Recién ahí se descuenta el stock,
-  porque contar y dar de baja son dos cosas distintas.
+- **Administración** maneja todo: eventos, platos, compras, precios, cotizaciones, Mes,
+  Balance y Roturas. Puede previsualizar cómo lo ve el personal con el selector de arriba.
+- **Personal** mira: los eventos que vienen, los insumos, el menaje y lo que falta de cada
+  lista. **No ve ningún monto** y no modifica nada. En su equipo no hay selector de perfil:
+  para cambiarlo hay que volver a conectar el equipo.
 
 ---
 
 ## Cosas que conviene saber
 
-**El selector de fecha** de arriba mueve el "día de hoy" del sistema. Es para poder recorrer
+**Preparar correo** abre la redacción en Gmail u Outlook, o en el programa de correo del
+equipo, con el destinatario y el texto listos; la cotización se descarga para adjuntarla.
+
+**El selector de fecha** de arriba (solo en equipos de Administración) mueve el "día de hoy" del sistema. Es para poder recorrer
 el ciclo completo sin esperar a que pasen los eventos. En la versión final lo pone el
 servidor.
 

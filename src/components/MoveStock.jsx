@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { useInventory } from '../store/store.jsx'
 import { warehouses } from '../data/warehouses.js'
+import Select from './Select.jsx'
+import NumberField, { toNumber } from './NumberField.jsx'
 
 const enBodega = (item, id) =>
   item.stock ? item.stock[id] ?? 0 : item.warehouse === id ? item.stockOnHand : 0
@@ -14,7 +16,7 @@ export default function MoveStock({ item, destinos, onDone }) {
   const [qty, setQty] = useState('')
 
   const disponible = enBodega(item, from)
-  const cantidad = Math.min(Math.max(Math.floor(Number(qty) || 0), 0), disponible)
+  const cantidad = Math.min(Math.max(Math.floor(toNumber(qty)), 0), disponible)
 
   const mover = () => {
     if (cantidad <= 0 || from === to) return
@@ -36,54 +38,37 @@ export default function MoveStock({ item, destinos, onDone }) {
       </div>
 
       <div className="form-grid">
-        <label>
-          <span>Desde</span>
-          <select
+        <div className="field">
+          <span className="field-label">Desde</span>
+          <Select
+            label="Desde"
             value={from}
-            onChange={(e) => {
-              setFrom(e.target.value)
-              if (e.target.value === to) {
-                setTo(destinos.find((w) => w.id !== e.target.value)?.id)
-              }
+            options={destinos.map((w) => ({ value: w.id, label: w.name + ' (' + enBodega(item, w.id) + ')' }))}
+            onChange={(v) => {
+              setFrom(v)
+              if (v === to) setTo(destinos.find((w) => w.id !== v)?.id)
             }}
-          >
-            {destinos.map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.name} ({enBodega(item, w.id)})
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label>
-          <span>Hacia</span>
-          <select value={to} onChange={(e) => setTo(e.target.value)}>
-            {destinos
-              .filter((w) => w.id !== from)
-              .map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.name}
-                </option>
-              ))}
-          </select>
-        </label>
-
-        <label>
-          <span>Cantidad</span>
-          <input
-            type="number"
-            min="0"
-            max={disponible}
-            value={qty}
-            placeholder="0"
-            onChange={(e) => setQty(e.target.value)}
           />
-          {Number(qty) > disponible && (
+        </div>
+
+        <div className="field">
+          <span className="field-label">Hacia</span>
+          <Select
+            label="Hacia"
+            value={to}
+            options={destinos.filter((w) => w.id !== from).map((w) => ({ value: w.id, label: w.name }))}
+            onChange={setTo}
+          />
+        </div>
+
+        <div className="field">
+          <NumberField label="Cantidad" value={qty} onChange={setQty} placeholder="0" stepper />
+          {toNumber(qty) > disponible && (
             <span className="field-warn">
               En {warehouses.find((w) => w.id === from)?.name} hay {disponible}.
             </span>
           )}
-        </label>
+        </div>
       </div>
 
       <div className="form-foot">

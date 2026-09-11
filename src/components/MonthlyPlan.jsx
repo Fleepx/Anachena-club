@@ -4,6 +4,7 @@ import EventForm from './EventForm.jsx'
 import { monthlyPlan, monthOptions } from '../lib/monthly.js'
 import { clp, monthKey, monthLabel, formatDate, nextMonth, isPast } from '../lib/inventory.js'
 import MonthCalendar from './MonthCalendar.jsx'
+import Select from './Select.jsx'
 
 const pendingOf = (events, key, today) =>
   events
@@ -14,7 +15,7 @@ const defaultSelection = (events, key, today) =>
   new Set(pendingOf(events, key, today).map((e) => e.id))
 
 export default function MonthlyPlan() {
-  const { itemById, setupById, today, events, canEdit } = useInventory()
+  const { itemById, setupById, today, events, canEdit, canSeeMoney } = useInventory()
   const [adding, setAdding] = useState(false)
   const months = useMemo(() => monthOptions(events), [events])
   const [month, setMonth] = useState(() => monthKey(today))
@@ -66,17 +67,19 @@ export default function MonthlyPlan() {
               Nuevo evento
             </button>
           )}
-          <label className="month-select">
-            <span>Mes</span>
-            <select value={month} onChange={(e) => changeMonth(e.target.value)}>
-              {months.map((m) => (
-                <option key={m.key} value={m.key}>
-                  {monthLabel(m.key)}
-                  {m.count ? ` (${m.count})` : ''}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="month-select">
+            <span className="field-label">Mes</span>
+            <Select
+              label="Mes"
+              value={month}
+              onChange={changeMonth}
+              options={months.map((m) => ({
+                value: m.key,
+                label: monthLabel(m.key),
+                hint: m.count ? m.count + (m.count === 1 ? ' evento' : ' eventos') : undefined
+              }))}
+            />
+          </div>
         </div>
       </section>
 
@@ -121,10 +124,12 @@ export default function MonthlyPlan() {
               <strong className="stat-value">{plan.purchase.length}</strong>
               <span className="stat-label">Items a comprar</span>
             </div>
-            <div className={'stat' + (plan.purchaseTotal ? ' stat-warn' : ' stat-ok')}>
-              <strong className="stat-value stat-value-sm">{clp(plan.purchaseTotal)}</strong>
-              <span className="stat-label">Total del cálculo</span>
-            </div>
+            {canSeeMoney && (
+              <div className={'stat' + (plan.purchaseTotal ? ' stat-warn' : ' stat-ok')}>
+                <strong className="stat-value stat-value-sm">{clp(plan.purchaseTotal)}</strong>
+                <span className="stat-label">Total del cálculo</span>
+              </div>
+            )}
           </section>
 
           <section className="section">
@@ -171,12 +176,15 @@ export default function MonthlyPlan() {
                   title="Menaje e inmueble"
                   rows={plan.purchaseAssets}
                   empty="Nada que comprar de menaje."
+                  money={canSeeMoney}
                 />
                 <PurchaseTable
                   title="Insumos de comida"
                   rows={plan.purchaseConsumables}
                   empty="Nada que comprar de comida."
+                  money={canSeeMoney}
                 />
+                {canSeeMoney && (
                 <div className="purchase-total">
                   <span>
                     Total a comprar
@@ -188,6 +196,7 @@ export default function MonthlyPlan() {
                   </span>
                   <strong>{clp(plan.purchaseTotal)}</strong>
                 </div>
+                )}
               </>
             )}
           </section>
@@ -265,7 +274,7 @@ function EventChecklist({ events, included, onToggle, muted }) {
   )
 }
 
-function PurchaseTable({ title, rows, empty }) {
+function PurchaseTable({ title, rows, empty, money }) {
   return (
     <div className="purchase-block">
       <h3 className="block-title">{title}</h3>
@@ -280,7 +289,7 @@ function PurchaseTable({ title, rows, empty }) {
                 <th className="num">Necesita</th>
                 <th className="num">Hay</th>
                 <th className="num">Comprar</th>
-                <th className="num hide-sm">Costo</th>
+                {money && <th className="num hide-sm">Costo</th>}
               </tr>
             </thead>
             <tbody>
@@ -295,7 +304,7 @@ function PurchaseTable({ title, rows, empty }) {
                   <td className="num">
                     <span className="buy">{r.buy}</span>
                   </td>
-                  <td className="num hide-sm">{clp(r.cost)}</td>
+                  {money && <td className="num hide-sm">{clp(r.cost)}</td>}
                 </tr>
               ))}
             </tbody>
