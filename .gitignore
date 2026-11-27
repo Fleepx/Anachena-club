@@ -8,3 +8,12 @@ firebase-adminsdk*.json
 *.md
 !README.md
 .claude/
+
+# Playwright
+.mcp.json
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+/playwright/.auth/
+specs/README.md
